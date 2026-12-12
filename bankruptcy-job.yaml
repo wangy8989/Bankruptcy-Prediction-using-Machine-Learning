@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bankruptcy-prediction-job
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+ 
+      # Uncomment if pulling from a private container registry
+      # imagePullSecrets:
+      #   - name: gitlab-registry-secret
+ 
+      containers:
+        - name: bankruptcy-trainer
+          image: gitlab-registry.nrp-nautilus.io/hd/fp8420:latest
+          imagePullPolicy: Always
+          workingDir: /app
+          env:
+            - name: GITLAB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitlab-push-secret
+                  key: token
+            # Example: gitlab.com/username/bankruptcy-project.git (no https://)
+            - name: GITLAB_REPO_PATH
+              value: "gitlab.nrp-nautilus.io/hd/fp8420.git"
+            - name: GIT_BRANCH
+              value: "main"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              # 1. Run training and generate all plots/tables in /app
+              python -u /app/bankruptcy_prediction.py
+ 
+              # 2. Clone the repo and push generated graphs, tables, and JSON summaries
+              git clone --depth 1 --branch "${GIT_BRANCH}" \
+                "https://oauth2:${GITLAB_TOKEN}@${GITLAB_REPO_PATH}" /tmp/repo
+ 
+              cp /app/*.png /app/*.csv /app/*.json /tmp/repo/
+ 
+              cd /tmp/repo
+              git config user.name "Kubernetes Training Job"
+              git config user.email "k8s-job@users.noreply.gitlab.com"
+              git add *.png *.csv *.json
+              git commit -m "Add cluster training outputs [skip ci]" || echo "No new changes to commit"
+              git push origin "${GIT_BRANCH}"
+          resources:
+            requests:
+              cpu: "4"
+              memory: "16Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: "16Gi"
+              nvidia.com/gpu: "1"

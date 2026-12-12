@@ -1,0 +1,13 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+*.ipynb_checkpoints
+.venv/
+*.png
+*.csv
+*.json
+*.pt
+*.joblib
+# Keep CSVs inside data/ even though root-level output CSVs are ignored above
+!data/**
